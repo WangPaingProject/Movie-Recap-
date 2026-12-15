@@ -23,9 +23,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
+        
     }
 
     buildTypes {
@@ -41,7 +39,7 @@ flutter {
 
 dependencies {
     // FFmpeg (community fork, actively maintained)
-    implementation("com.arthenica:ffmpeg-kit-full:6.0-2.LTS")
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:6.0.3")
     // Media3
     implementation("androidx.media3:media3-transformer:1.4.1")
     implementation("androidx.media3:media3-effect:1.4.1")
