@@ -1,0 +1,35 @@
+name: movie_recap_app
+description: Movie Recap App
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.5.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  google_generative_ai: ^0.5.0
+  path_provider: ^2.1.4
+  file_picker: ^8.1.2
+  shared_preferences: ^2.3.2
+  flutter_secure_storage: ^9.2.2
+  image_picker: ^1.1.2
+  intl: any
+
+flutter:
+  uses-material-design: true
+  generate: true
+  assets:
+    - assets/
+  fonts:
+    - family: NotoMyanmar
+      fonts:
+        - asset: assets/fonts/NotoSansMyanmar-Regular.ttf
+    - family: NotoSC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf

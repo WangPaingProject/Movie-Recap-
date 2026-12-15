@@ -1,0 +1,5 @@
+Place your ONNX model file here and name it:
+nara_voice.onnx
+
+Full path:
+android/app/src/main/assets/nara_voice.onnx
