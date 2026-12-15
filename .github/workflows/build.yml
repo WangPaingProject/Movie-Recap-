@@ -23,13 +23,14 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
+          cache: true
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Install NDK
         run: |
-          sdkmanager "ndk;26.1.10909125"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" || true
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
 
       - name: Get dependencies
@@ -46,6 +47,8 @@ jobs:
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: movie-recap-apk
           path: Movie_recap_app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: warn
