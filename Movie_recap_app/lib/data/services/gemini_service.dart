@@ -19,9 +19,10 @@ Rules:
     final m = GenerativeModel(
       model: 'gemini-1.5-flash',
       apiKey: key!,
-      systemInstruction: Content.system(_sysPrompt),
     );
-    final r = await m.generateContent([Content.text('Reply OK')]);
+    final r = await m.generateContent([
+      Content.text('$_sysPrompt\n\nReply OK')
+    ]);
     return r.text?.trim().toUpperCase().contains('OK') ?? false;
   }
 
@@ -32,10 +33,9 @@ Rules:
     final m = GenerativeModel(
       model: 'gemini-1.5-flash',
       apiKey: key!,
-      systemInstruction: Content.system(_sysPrompt),
     );
     final r = await m.generateContent([
-      Content.text('Write a recap of "$title". Avoid: ${avoid.join(", ")}')
+      Content.text('$_sysPrompt\n\nWrite a recap of "$title". Avoid: ${avoid.join(", ")}')
     ]);
     final srt = r.text ?? '';
     return SrtIsolate.parse(srt);
