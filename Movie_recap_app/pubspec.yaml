@@ -24,12 +24,3 @@ dependencies:
 flutter:
   uses-material-design: true
   generate: true
-  assets:
-    - assets/
-  fonts:
-    - family: NotoMyanmar
-      fonts:
-        - asset: assets/fonts/NotoSansMyanmar-Regular.ttf
-    - family: NotoSC
-      fonts:
-        - asset: assets/fonts/NotoSansSC-Regular.ttf
