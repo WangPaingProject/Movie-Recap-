@@ -43,7 +43,7 @@ jobs:
 
       - name: Build APK
         working-directory: Movie_recap_app
-        run: run: flutter build apk --release
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
