@@ -28,8 +28,10 @@ object CompositionRenderer {
         val items = scenePaths.map { path ->
             EditedMediaItem.Builder(MediaItem.fromUri(File(path).toUri())).build()
         }
-        val sequence = EditedMediaItemSequence.Builder(items).build()
-        val composition: Composition = Composition.Builder(listOf(sequence)).build()
+        val sequence: EditedMediaItemSequence =
+            EditedMediaItemSequence.Builder(items).build()
+        val composition: Composition =
+            Composition.Builder(arrayOf(sequence)).build()
 
         val transformer = Transformer.Builder(ctx)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -62,7 +64,6 @@ object CompositionRenderer {
         }
         handler.post(poll)
 
-        // Explicit cast to Composition avoids overload ambiguity
-        transformer.start(composition as Composition, outputPath)
+        transformer.start(composition, outputPath)
     }
 }
