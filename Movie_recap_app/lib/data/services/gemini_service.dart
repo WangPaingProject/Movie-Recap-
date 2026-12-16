@@ -17,7 +17,7 @@ Rules:
   Future<bool> ping() async {
     if (key == null || key!.isEmpty) return false;
     final m = GenerativeModel(
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       apiKey: key!,
     );
     final r = await m.generateContent([
