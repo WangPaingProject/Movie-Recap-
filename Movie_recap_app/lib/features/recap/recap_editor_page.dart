@@ -244,7 +244,11 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
       int voiceCount = 0;
       for (final sub in subs) {
-        final path = await VoiceService.synthesizeCached(sub.text, p.speakerId);
+        final path = await VoiceService.synthesizeCached(
+          sub.text,
+          p.speakerId,
+          geminiKey: state.geminiKey,
+        );
         sub.audioPath = path;
         if (path.isNotEmpty) voiceCount++;
       }
