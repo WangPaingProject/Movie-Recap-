@@ -7,7 +7,7 @@ class GeminiService {
   GeminiService({this.key});
 
   static const _sysPrompt = '''
-You are a professional movie recap narrator.
+You are a professional movie recap narrator for Myanmar audience.
 CRITICAL RULES:
 1. Output ONLY valid SRT subtitle format. NO explanations, NO markdown, NO code fences.
 2. Never include sound tags like [music], [applause], [laughter].
@@ -15,19 +15,21 @@ CRITICAL RULES:
 4. Timestamps: HH:MM:SS,mmm --> HH:MM:SS,mmm
 5. Generate at least 5 cues, spaced 3 seconds apart.
 6. Start from 00:00:00,000.
+7. Write the recap in BURMESE (Myanmar) language.
+8. If the story title is Chinese/English, translate the meaning into Burmese.
+9. Keep character names as-is.
 
 Example format:
 1
 00:00:00,000 --> 00:00:03,000
-The story begins in a quiet city.
+ဒီဇာတ်လမ်းက ချစ်ခြင်းမေတ္တာအကြောင်း ဖြစ်ပါတယ်။
 
 2
 00:00:03,000 --> 00:00:06,000
-A young woman receives a mysterious call.
+မိန်းကလေးတစ်ယောက် ဖုန်းဝင်လာတဲ့အခါ...
 ''';
 
   String _cleanTitle(String title) {
-    // Remove #hashtags, episodes, brackets, file extensions
     var t = title
         .replaceAll(RegExp(r'#\S+'), '')
         .replaceAll(RegExp(r'\.(mp4|mov|mkv|avi)', caseSensitive: false), '')
@@ -82,26 +84,26 @@ A young woman receives a mysterious call.
 
     final subs = await SrtIsolate.parse(srt);
 
-    // Fallback: if parsing failed, return a default cue
+    // Fallback: if parsing failed, return default Burmese cues
     if (subs.isEmpty) {
       return [
         Subtitle(
           index: 1,
           start: Duration.zero,
           end: const Duration(seconds: 4),
-          text: 'Recap of $clean',
+          text: 'ဒီဇာတ်လမ်းရဲ့ အကျဉ်းချုပ်ကို စတင်လိုက်ရအောင်။',
         ),
         Subtitle(
           index: 2,
           start: const Duration(seconds: 4),
           end: const Duration(seconds: 8),
-          text: 'The story unfolds with unexpected twists.',
+          text: 'ဇာတ်ကောင်တွေရဲ့ ခံစားချက်တွေက ရှုပ်ထွေးလှပါတယ်။',
         ),
         Subtitle(
           index: 3,
           start: const Duration(seconds: 8),
           end: const Duration(seconds: 12),
-          text: 'Watch the full recap to find out.',
+          text: 'နောက်ဆုံးမှာတော့ အမှန်တရားကို သိလာရပါတယ်။',
         ),
       ];
     }
