@@ -12,7 +12,6 @@ import '../../data/models/subtitle.dart';
 import '../../data/services/app_state.dart';
 import '../../data/services/ffmpeg_service.dart';
 import '../../data/services/gemini_service.dart';
-import '../../data/services/media3_service.dart';
 import '../../data/services/voice_service.dart';
 import 'widgets/font_picker.dart';
 import 'widgets/live_preview.dart';
@@ -35,6 +34,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   double _renderProgress = 0;
   bool _rendering = false;
   bool _detecting = false;
+  bool _aiBusy = false;
 
   late RecapProject p;
   int _selectedScene = 0;
@@ -57,7 +57,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       }
     });
 
-    // Auto-generate AI script + voice on first open
     Future.delayed(const Duration(milliseconds: 800), () {
       if (mounted && p.subtitles.isEmpty) {
         _generateAI();
@@ -73,20 +72,40 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text(l10n.recapEditor),
-        actions: [
-          IconButton(icon: const Icon(Icons.save), onPressed: _save),
-          IconButton(icon: const Icon(Icons.movie), onPressed: _render),
-        ],
-      ),
+      backgroundColor: const Color(0xFF0E0E12),
       body: SafeArea(
         child: Column(
           children: [
+            // ---- Top Bar ----
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                        color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  const Spacer(),
+                  _TopAction(
+                    icon: Icons.save_rounded,
+                    label: 'Save',
+                    onTap: _save,
+                  ),
+                  const SizedBox(width: 8),
+                  _TopAction(
+                    icon: Icons.movie_creation_rounded,
+                    label: 'Render',
+                    gradient: true,
+                    onTap: _render,
+                  ),
+                ],
+              ),
+            ),
+
+            // ---- Preview ----
             Expanded(
               flex: 4,
               child: LivePreview(
@@ -95,6 +114,8 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                 onTap: _onPreviewTap,
               ),
             ),
+
+            // ---- Scene Trim Bar ----
             if (p.scenes.isNotEmpty)
               SceneTrimBar(
                 scene: p.scenes[_selectedScene.clamp(0, p.scenes.length - 1)],
@@ -104,8 +125,11 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                 onAutoDelete3: () => _applyAutoDelete(3),
                 onAutoDelete5: () => _applyAutoDelete(5),
               ),
-            SizedBox(
+
+            // ---- Timeline ----
+            Container(
               height: 90,
+              color: const Color(0xFF14141A),
               child: TimelineEditor(
                 project: p,
                 playhead: _playhead,
@@ -113,6 +137,8 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                 onSceneSelect: (i) => setState(() => _selectedScene = i),
               ),
             ),
+
+            // ---- Subtitle editor ----
             if (p.editingSubtitle && p.subtitles.isNotEmpty)
               SizedBox(
                 height: 140,
@@ -121,17 +147,51 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                   onChanged: (s) => setState(() => p.updateSubtitle(s)),
                 ),
               ),
-            FontPicker(
-              initialIndex: p.fontStyle,
-              onChanged: (i) => setState(() => p.fontStyle = i),
+
+            // ---- Pickers ----
+            Container(
+              color: const Color(0xFF14141A),
+              child: Column(
+                children: [
+                  FontPicker(
+                    initialIndex: p.fontStyle,
+                    onChanged: (i) => setState(() => p.fontStyle = i),
+                  ),
+                  TransitionPicker(
+                    initialIndex: p.transition,
+                    onChanged: (i) => setState(() => p.transition = i),
+                  ),
+                ],
+              ),
             ),
-            TransitionPicker(
-              initialIndex: p.transition,
-              onChanged: (i) => setState(() => p.transition = i),
-            ),
+
+            // ---- Progress ----
             if (_rendering)
-              LinearProgressIndicator(value: _renderProgress),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: _renderProgress,
+                        minHeight: 6,
+                        backgroundColor: Colors.white10,
+                        color: cs.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Rendering ${(_renderProgress * 100).toStringAsFixed(0)}%',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+
+            // ---- Bottom Toolbar ----
             _Toolbar(
+              aiBusy: _aiBusy,
               onGenerateAI: _generateAI,
               onAddSubtitle: _addSubtitle,
               onPickLogo: _pickLogo,
@@ -141,6 +201,8 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       ),
     );
   }
+
+  // ---------------- ACTIONS ----------------
 
   Future<void> _detectSilence() async {
     if (p.scenes.isEmpty) return;
@@ -179,6 +241,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 
   Future<void> _generateAI() async {
+    if (_aiBusy) return;
     final state = context.read<AppState>();
     if (state.geminiKey == null || state.geminiKey!.isEmpty) {
       if (!mounted) return;
@@ -188,16 +251,21 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       );
       return;
     }
-    final svc = GeminiService(key: state.geminiKey);
-    final subs = await svc.generateRecap(title: p.movieTitle);
-    if (!mounted) return;
-    setState(() => p.subtitles = subs);
+    setState(() => _aiBusy = true);
+    try {
+      final svc = GeminiService(key: state.geminiKey);
+      final subs = await svc.generateRecap(title: p.movieTitle);
+      if (!mounted) return;
+      setState(() => p.subtitles = subs);
 
-    for (final sub in subs) {
-      final path = await VoiceService.synthesizeCached(sub.text, p.speakerId);
-      sub.audioPath = path;
+      for (final sub in subs) {
+        final path = await VoiceService.synthesizeCached(sub.text, p.speakerId);
+        sub.audioPath = path;
+      }
+      if (mounted) setState(() {});
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
     }
-    if (mounted) setState(() {});
   }
 
   Future<void> _render() async {
@@ -361,12 +429,64 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 }
 
+// ---------------- TOP ACTION BUTTON ----------------
+
+class _TopAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool gradient;
+  final VoidCallback onTap;
+
+  const _TopAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.gradient = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final bg = gradient ? primary : Colors.white.withOpacity(0.08);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- BOTTOM TOOLBAR ----------------
+
 class _Toolbar extends StatelessWidget {
+  final bool aiBusy;
   final VoidCallback onGenerateAI;
   final VoidCallback onAddSubtitle;
   final VoidCallback onPickLogo;
 
   const _Toolbar({
+    required this.aiBusy,
     required this.onGenerateAI,
     required this.onAddSubtitle,
     required this.onPickLogo,
@@ -375,27 +495,69 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.grey[900],
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      color: const Color(0xFF14141A),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          IconButton(
-            icon: const Icon(Icons.auto_awesome, color: Colors.white),
-            onPressed: onGenerateAI,
-            tooltip: 'Generate AI',
+          _ToolBtn(
+            icon: aiBusy
+                ? Icons.hourglass_top_rounded
+                : Icons.auto_awesome_rounded,
+            label: aiBusy ? 'Generating...' : 'AI Script',
+            onTap: aiBusy ? () {} : onGenerateAI,
+            primary: true,
           ),
-          IconButton(
-            icon: const Icon(Icons.subtitles, color: Colors.white),
-            onPressed: onAddSubtitle,
-            tooltip: 'Add Subtitle',
+          _ToolBtn(
+            icon: Icons.subtitles_rounded,
+            label: 'Subtitle',
+            onTap: onAddSubtitle,
           ),
-          IconButton(
-            icon: const Icon(Icons.image, color: Colors.white),
-            onPressed: onPickLogo,
-            tooltip: 'Logo',
+          _ToolBtn(
+            icon: Icons.image_rounded,
+            label: 'Logo',
+            onTap: onPickLogo,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ToolBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  const _ToolBtn({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = primary
+        ? Theme.of(context).colorScheme.primary
+        : Colors.white.withOpacity(0.85);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: c, size: 26),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(color: c, fontSize: 11),
+            ),
+          ],
+        ),
       ),
     );
   }
