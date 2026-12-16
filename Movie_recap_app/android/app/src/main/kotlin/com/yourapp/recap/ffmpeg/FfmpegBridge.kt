@@ -2,7 +2,6 @@ package com.yourapp.recap.ffmpeg
 
 import android.util.Log
 import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.ReturnCode
 
 object FfmpegBridge {
@@ -18,10 +17,8 @@ object FfmpegBridge {
             val out = session.output ?: ""
             Log.d(TAG, "FFmpeg done=$ok")
             onDone(ok, out)
-        }, { statistics ->
-            onProgress(statistics.time.toInt())
-        }, { log ->
-            Log.d(TAG, log.message ?: "")
+        }, { /* statistics callback - disabled to avoid API mismatch */ }, { log ->
+            // FFmpegKitLog callback
         })
     }
 
