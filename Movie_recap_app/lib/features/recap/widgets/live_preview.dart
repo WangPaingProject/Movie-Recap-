@@ -38,7 +38,7 @@ class _LivePreviewState extends State<LivePreview> {
     _lastPath = src;
 
     try {
-      _controller?.dispose();
+      await _controller?.dispose();
       final c = VideoPlayerController.file(File(src));
       _controller = c;
       await c.initialize();
@@ -84,6 +84,10 @@ class _LivePreviewState extends State<LivePreview> {
 
   @override
   Widget build(BuildContext context) {
+    final subs = widget.project.activeSubtitles.isNotEmpty
+        ? widget.project.activeSubtitles
+        : widget.project.subtitles.take(1).toList();
+
     return GestureDetector(
       onTapDown: widget.onTap,
       child: Container(
@@ -116,7 +120,7 @@ class _LivePreviewState extends State<LivePreview> {
                     child: Container(
                       width: 60,
                       height: 60,
-                      decoration: BoxDecoration(
+                      decoration: const BoxDecoration(
                         color: Colors.black54,
                         shape: BoxShape.circle,
                       ),
@@ -132,8 +136,8 @@ class _LivePreviewState extends State<LivePreview> {
                 ),
               ),
 
-            // Active subtitles
-            ...widget.project.activeSubtitles.map(
+            // Subtitles
+            ...subs.map(
               (s) => Positioned(
                 left: 20,
                 right: 20,
