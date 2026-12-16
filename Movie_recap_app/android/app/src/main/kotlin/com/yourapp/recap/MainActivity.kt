@@ -37,11 +37,15 @@ class MainActivity : FlutterActivity() {
                         result.success(json)
                     }
                     "voice" -> {
-                        val text = call.argument<String>("text")!!
-                        val spk = call.argument<Int>("speaker")!!
-                        val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
-                        val path = voice.synthesizeCached(text, spk, speed)
-                        result.success(path)
+                        try {
+                            val text = call.argument<String>("text")!!
+                            val spk = call.argument<Int>("speaker")!!
+                            val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                            val path = voice.synthesizeCached(text, spk, speed)
+                            result.success(path)
+                        } catch (e: Exception) {
+                            result.success("")
+                        }
                     }
                     "renderComposition" -> {
                         val scenes = call.argument<List<String>>("scenes")!!
