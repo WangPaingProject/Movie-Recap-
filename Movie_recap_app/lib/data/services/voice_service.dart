@@ -19,6 +19,13 @@ class VoiceService {
     'Fenrir',   // Energetic
   ];
 
+  // Models to try in order (latest first)
+  static const _ttsModels = [
+    'gemini-3.1-flash-tts-preview',
+    'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts',
+  ];
+
   static Future<String> synthesizeCached(
     String text,
     int speakerId, {
@@ -37,58 +44,69 @@ class VoiceService {
       return wavFile.path;
     }
 
-    try {
-      final voiceName = _geminiVoices[speakerId.clamp(0, 3)];
-      final url = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=$geminiKey',
-      );
+    final voiceName = _geminiVoices[speakerId.clamp(0, 3)];
 
-      final body = {
-        'contents': [
-          {
-            'parts': [
-              {'text': text}
-            ]
-          }
-        ],
-        'generationConfig': {
-          'responseModalities': ['AUDIO'],
-          'speechConfig': {
-            'voiceConfig': {
-              'prebuiltVoiceConfig': {
-                'voiceName': voiceName,
+    for (final model in _ttsModels) {
+      try {
+        final url = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$geminiKey',
+        );
+
+        final body = {
+          'contents': [
+            {
+              'parts': [
+                {'text': text}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'responseModalities': ['AUDIO'],
+            'speechConfig': {
+              'voiceConfig': {
+                'prebuiltVoiceConfig': {
+                  'voiceName': voiceName,
+                }
               }
             }
-          }
-        },
-        'model': 'gemini-2.5-flash-preview-tts',
-      };
+          },
+        };
 
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      );
+        final response = await http.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        );
 
-      if (response.statusCode != 200) return '';
+        if (response.statusCode != 200) continue;
 
-      final data = jsonDecode(response.body);
-      final parts = data['candidates']?[0]?['content']?['parts'] as List?;
-      if (parts == null || parts.isEmpty) return '';
+        final data = jsonDecode(response.body);
+        final parts = data['candidates']?[0]?['content']?['parts'] as List?;
+        if (parts == null || parts.isEmpty) continue;
 
-      final inlineData = parts[0]['inlineData'];
-      if (inlineData == null) return '';
+        final inlineData = parts[0]['inlineData'];
+        if (inlineData == null) continue;
 
-      final base64Audio = inlineData['data'] as String?;
-      if (base64Audio == null || base64Audio.isEmpty) return '';
+        final base64Audio = inlineData['data'] as String?;
+        if (base64Audio == null || base64Audio.isEmpty) continue;
 
-      final bytes = base64Decode(base64Audio);
-      final wavBytes = _pcmToWav(bytes, 24000, 1, 16);
-      await wavFile.writeAsBytes(wavBytes);
-      return wavFile.path;
-    } catch (_) {
-      return '';
+        // Read mime type to get sample rate (e.g. audio/L16;rate=24000)
+        final mime = inlineData['mimeType'] as String? ?? 'audio/L16;rate=24000';
+        int sampleRate = 24000;
+        final rateMatch = RegExp(r'rate=(\d+)').firstMatch(mime);
+        if (rateMatch != null) {
+          sampleRate = int.tryParse(rateMatch.group(1)!) ?? 24000;
+        }
+
+        final bytes = base64Decode(base64Audio);
+        final wavBytes = _pcmToWav(bytes, sampleRate, 1, 16);
+        await wavFile.writeAsBytes(wavBytes);
+        return wavFile.path;
+      } catch (_) {
+        // Try next model
+      }
     }
+    return '';
   }
 
   static Uint8List _pcmToWav(
