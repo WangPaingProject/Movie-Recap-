@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -29,40 +28,29 @@ class RecentPage extends StatelessWidget {
           ),
         ],
       ),
-      body: state.recentProjects.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.movie_creation_outlined, size: 64, color: Colors.grey),
-                  const SizedBox(height: 12),
-                  Text(l10n.noProjects, style: const TextStyle(color: Colors.grey)),
-                ],
-              ),
-            )
-          : GridView.builder(
-              padding: const EdgeInsets.all(12),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.8,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: state.recentProjects.length + 1,
-              itemBuilder: (c, i) => i == 0
-                  ? _NewProjectCard(onTap: () => _createNew(context))
-                  : _ProjectCard(
+      body: GridView.builder(
+        padding: const EdgeInsets.all(12),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          childAspectRatio: 0.8,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+        ),
+        itemCount: state.recentProjects.length + 1,
+        itemBuilder: (c, i) => i == 0
+            ? _NewProjectCard(onTap: () => _createNew(context))
+            : _ProjectCard(
+                project: state.recentProjects[i - 1],
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => RecapEditorPage(
                       project: state.recentProjects[i - 1],
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => RecapEditorPage(
-                            project: state.recentProjects[i - 1],
-                          ),
-                        ),
-                      ),
                     ),
-            ),
+                  ),
+                ),
+              ),
+      ),
     );
   }
 
