@@ -37,7 +37,9 @@ class _TransitionPickerState extends State<TransitionPicker> {
       children: [
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Text('Transition', style: TextStyle(fontWeight: FontWeight.bold)),
+          child: Text('Transition',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, color: Colors.white)),
         ),
         SizedBox(
           height: 70,
@@ -58,18 +60,22 @@ class _TransitionPickerState extends State<TransitionPicker> {
                   width: 90,
                   decoration: BoxDecoration(
                     border: Border.all(
-                      color: sel ? Colors.blue : Colors.grey,
+                      color: sel ? Colors.blue : Colors.white24,
                       width: sel ? 2 : 1,
                     ),
                     borderRadius: BorderRadius.circular(8),
-                    color: sel ? Colors.blue.withOpacity(0.1) : null,
+                    color: sel ? Colors.blue.withOpacity(0.15) : Colors.white10,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(t.$2, size: 28, color: sel ? Colors.blue : Colors.grey),
+                      Icon(t.$2,
+                          size: 28,
+                          color: sel ? Colors.blue : Colors.white70),
                       const SizedBox(height: 4),
-                      Text(t.$1, style: const TextStyle(fontSize: 10)),
+                      Text(t.$1,
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white70)),
                     ],
                   ),
                 ),
