@@ -56,12 +56,13 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         });
       }
     });
+
     // Auto-generate AI script + voice on first open
-Future.delayed(const Duration(milliseconds: 800), () {
-  if (mounted && p.subtitles.isEmpty) {
-    _generateAI();
-  }
-});
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (mounted && p.subtitles.isEmpty) {
+        _generateAI();
+      }
+    });
   }
 
   @override
@@ -172,7 +173,8 @@ Future.delayed(const Duration(milliseconds: 800), () {
     if (p.scenes.isEmpty) return;
     final scene = p.scenes[_selectedScene];
     setState(() {
-      scene.duration = (scene.duration - seconds).clamp(0.5, scene.duration).toDouble();
+      scene.duration =
+          (scene.duration - seconds).clamp(0.5, scene.duration).toDouble();
     });
   }
 
@@ -188,6 +190,7 @@ Future.delayed(const Duration(milliseconds: 800), () {
     }
     final svc = GeminiService(key: state.geminiKey);
     final subs = await svc.generateRecap(title: p.movieTitle);
+    if (!mounted) return;
     setState(() => p.subtitles = subs);
 
     for (final sub in subs) {
@@ -204,72 +207,125 @@ Future.delayed(const Duration(milliseconds: 800), () {
       _renderProgress = 0;
     });
 
+    final state = context.read<AppState>();
+    final chunkSeconds = state.chunkMinutes * 60;
     final tmp = await getTemporaryDirectory();
-    final cuts = <String>[];
+    final chunkOutputs = <String>[];
 
-    for (var i = 0; i < p.scenes.length; i++) {
-      final s = p.scenes[i];
-      final out = '${tmp.path}/cut_$i.mp4';
-      await FfmpegService.cutScene(s.src, s.start, s.duration, out);
-      cuts.add(out);
-    }
+    try {
+      double totalDur = p.scenes.fold(0.0, (a, s) => a + s.duration);
+      int totalChunks = (totalDur / chunkSeconds).ceil();
+      if (totalChunks < 1) totalChunks = 1;
 
-    final listFile = '${tmp.path}/concat.txt';
-    await File(listFile).writeAsString(
-      cuts.map((c) => "file '$c'").join('\n'),
-    );
-    final video = '${tmp.path}/concat.mp4';
-    await FfmpegService.concatVideo(listFile, video);
+      for (int c = 0; c < totalChunks; c++) {
+        final startSec = c * chunkSeconds;
+        final endSec = ((c + 1) * chunkSeconds).clamp(0.0, totalDur);
+        if (startSec >= totalDur) break;
 
-    final audioPaths = p.subtitles
-        .where((s) => s.audioPath != null && s.audioPath!.isNotEmpty)
-        .map((s) => s.audioPath!)
-        .toList();
+        final chunkDir = Directory('${tmp.path}/chunk_$c');
+        if (!await chunkDir.exists()) await chunkDir.create(recursive: true);
 
-    String mixed = video;
-    if (audioPaths.isNotEmpty) {
-      final audioList = '${tmp.path}/audio.txt';
-      await File(audioList).writeAsString(
-        audioPaths.map((a) => "file '$a'").join('\n'),
+        double cursor = 0;
+        final chunkScenes = <Scene>[];
+        for (final s in p.scenes) {
+          final sStart = cursor;
+          final sEnd = cursor + s.duration;
+          if (sEnd > startSec && sStart < endSec) {
+            final cropStart = (startSec - sStart).clamp(0.0, s.duration);
+            final cropEnd = (endSec - sStart).clamp(0.0, s.duration);
+            chunkScenes.add(Scene(
+              src: s.src,
+              start: s.start + cropStart,
+              duration: cropEnd - cropStart,
+            ));
+          }
+          cursor = sEnd;
+        }
+        if (chunkScenes.isEmpty) continue;
+
+        final cuts = <String>[];
+        for (int i = 0; i < chunkScenes.length; i++) {
+          final s = chunkScenes[i];
+          final out = '${chunkDir.path}/cut_$i.mp4';
+          await FfmpegService.cutScene(s.src, s.start, s.duration, out);
+          cuts.add(out);
+        }
+
+        final listFile = '${chunkDir.path}/concat.txt';
+        await File(listFile).writeAsString(
+          cuts.map((c) => "file '$c'").join('\n'),
+        );
+        final chunkVideo = '${chunkDir.path}/chunk.mp4';
+        await FfmpegService.concatVideo(listFile, chunkVideo);
+
+        final chunkSubs = p.subtitles
+            .where((s) => s.audioPath != null && s.audioPath!.isNotEmpty)
+            .toList();
+        String mixed = chunkVideo;
+        if (chunkSubs.isNotEmpty) {
+          final audioList = '${chunkDir.path}/audio.txt';
+          await File(audioList).writeAsString(
+            chunkSubs.map((a) => "file '${a.audioPath}'").join('\n'),
+          );
+          final audioConcat = '${chunkDir.path}/audio.mp3';
+          await FfmpegService.concatAudio(audioList, audioConcat);
+          mixed = '${chunkDir.path}/mixed.mp4';
+          await FfmpegService.muxAudioVideo(chunkVideo, audioConcat, mixed);
+        }
+
+        String watermarked = mixed;
+        if (p.logoPath != null && await File(p.logoPath!).exists()) {
+          watermarked = '${chunkDir.path}/watermarked.mp4';
+          await FfmpegService.overlayWatermark(mixed, p.logoPath!, watermarked);
+        }
+
+        String withSubs = watermarked;
+        if (chunkSubs.isNotEmpty) {
+          final srt = '${chunkDir.path}/subs.srt';
+          await File(srt).writeAsString(
+            chunkSubs.map((s) => s.toSrt()).join('\n'),
+          );
+          withSubs = '${chunkDir.path}/with_subs.mp4';
+          await FfmpegService.drawSubtitles(watermarked, srt, withSubs);
+        }
+
+        chunkOutputs.add(withSubs);
+        setState(() => _renderProgress = (c + 1) / totalChunks * 0.9);
+      }
+
+      if (chunkOutputs.isEmpty) {
+        if (mounted) setState(() => _rendering = false);
+        return;
+      }
+
+      final finalListFile = '${tmp.path}/final_concat.txt';
+      await File(finalListFile).writeAsString(
+        chunkOutputs.map((c) => "file '$c'").join('\n'),
       );
-      final audioConcat = '${tmp.path}/audio.mp3';
-      await FfmpegService.concatAudio(audioList, audioConcat);
-      mixed = '${tmp.path}/mixed.mp4';
-      await FfmpegService.muxAudioVideo(video, audioConcat, mixed);
-    }
+      final output =
+          '${tmp.path}/recap_${DateTime.now().millisecondsSinceEpoch}.mp4';
 
-    // Watermark overlay
-    String watermarked = mixed;
-    if (p.logoPath != null && File(p.logoPath!).existsSync()) {
-      watermarked = '${tmp.path}/watermarked.mp4';
-      await FfmpegService.overlayWatermark(mixed, p.logoPath!, watermarked);
-    }
+      if (chunkOutputs.length == 1) {
+        await File(chunkOutputs.first).copy(output);
+      } else {
+        await FfmpegService.concatVideo(finalListFile, output);
+      }
 
-    // Burn subtitles
-    String withSubs = watermarked;
-    if (p.subtitles.isNotEmpty) {
-      final srt = '${tmp.path}/subs.srt';
-      await File(srt).writeAsString(
-        p.subtitles.map((s) => s.toSrt()).join('\n'),
+      setState(() => _renderProgress = 1.0);
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      setState(() => _rendering = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.renderDone}: $output')),
       );
-      withSubs = '${tmp.path}/with_subs.mp4';
-      await FfmpegService.drawSubtitles(watermarked, srt, withSubs);
+    } catch (e) {
+      if (mounted) setState(() => _rendering = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Render failed: $e')),
+        );
+      }
     }
-
-    // Final Media3 pass (ensures clean output)
-    final output =
-        '${tmp.path}/recap_${DateTime.now().millisecondsSinceEpoch}.mp4';
-    final ok = await Media3Service.renderComposition(
-      scenes: [withSubs],
-      output: output,
-    );
-
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    setState(() => _rendering = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? l10n.renderDone : l10n.renderFailed)),
-    );
   }
 
   void _onPreviewTap(TapDownDetails d) {
@@ -277,9 +333,7 @@ Future.delayed(const Duration(milliseconds: 800), () {
   }
 
   void _addSubtitle() {
-    final last = p.subtitles.isEmpty
-        ? Duration.zero
-        : p.subtitles.last.end;
+    final last = p.subtitles.isEmpty ? Duration.zero : p.subtitles.last.end;
     setState(() {
       p.subtitles.add(Subtitle(
         index: p.subtitles.length + 1,
