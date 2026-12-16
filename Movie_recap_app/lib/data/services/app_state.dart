@@ -12,6 +12,7 @@ class AppState extends ChangeNotifier {
   String lang = 'en';
   List<RecapProject> recentProjects = [];
   String? geminiKey;
+  int chunkMinutes = 5; // Default 5-minute chunks for long videos
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
@@ -21,6 +22,7 @@ class AppState extends ChangeNotifier {
     onboarded = _prefs.getBool('onboarded') ?? false;
     dark = _prefs.getBool('dark') ?? false;
     lang = _prefs.getString('lang') ?? 'en';
+    chunkMinutes = _prefs.getInt('chunkMinutes') ?? 5;
     try {
       geminiKey = await _secure.read(key: 'gemini_key');
     } catch (_) {
@@ -44,6 +46,12 @@ class AppState extends ChangeNotifier {
   Future<void> setLang(String v) async {
     lang = v;
     await _prefs.setString('lang', v);
+    notifyListeners();
+  }
+
+  Future<void> setChunkMinutes(int v) async {
+    chunkMinutes = v;
+    await _prefs.setInt('chunkMinutes', v);
     notifyListeners();
   }
 
