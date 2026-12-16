@@ -33,7 +33,9 @@ class _FontPickerState extends State<FontPicker> {
       children: [
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Text('Font Style', style: TextStyle(fontWeight: FontWeight.bold)),
+          child: Text('Font Style',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, color: Colors.white)),
         ),
         SizedBox(
           height: 76,
@@ -55,11 +57,11 @@ class _FontPickerState extends State<FontPicker> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     border: Border.all(
-                      color: sel ? Colors.blue : Colors.grey,
+                      color: sel ? Colors.blue : Colors.white24,
                       width: sel ? 2 : 1,
                     ),
                     borderRadius: BorderRadius.circular(8),
-                    color: sel ? Colors.blue.withOpacity(0.1) : null,
+                    color: sel ? Colors.blue.withOpacity(0.15) : Colors.white10,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -67,6 +69,7 @@ class _FontPickerState extends State<FontPicker> {
                       Text(
                         'Sample',
                         style: TextStyle(
+                          color: Colors.white,
                           fontFamily: f.$1,
                           fontWeight: f.$2,
                           fontStyle: f.$3,
@@ -76,7 +79,8 @@ class _FontPickerState extends State<FontPicker> {
                       const SizedBox(height: 4),
                       Text(
                         f.$4,
-                        style: const TextStyle(fontSize: 10, color: Colors.grey),
+                        style: const TextStyle(
+                            fontSize: 10, color: Colors.white70),
                       ),
                     ],
                   ),
