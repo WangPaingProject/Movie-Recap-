@@ -56,6 +56,12 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         });
       }
     });
+    // Auto-generate AI script + voice on first open
+Future.delayed(const Duration(milliseconds: 800), () {
+  if (mounted && p.subtitles.isEmpty) {
+    _generateAI();
+  }
+});
   }
 
   @override
