@@ -242,11 +242,28 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       if (!mounted) return;
       setState(() => p.subtitles = subs);
 
+      int voiceCount = 0;
       for (final sub in subs) {
         final path = await VoiceService.synthesizeCached(sub.text, p.speakerId);
         sub.audioPath = path;
+        if (path.isNotEmpty) voiceCount++;
       }
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ ${subs.length} subtitles · $voiceCount voices ready',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('❌ AI error: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
