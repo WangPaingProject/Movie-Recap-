@@ -3,7 +3,6 @@ package com.yourapp.recap.onnx
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import com.yourapp.recap.util.WavWriter
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -15,7 +14,12 @@ class NaraVoiceEngine(private val ctx: Context) {
     private var ready = false
 
     companion object {
-        val SPEAKERS = listOf("Narrator Male", "Narrator Female", "Cinematic", "Energetic")
+        val SPEAKERS = listOf(
+            "Narrator Male (မြန်မာ)",
+            "Narrator Female (မြန်မာ)",
+            "Cinematic (မြန်မာ)",
+            "Energetic (မြန်မာ)"
+        )
     }
 
     private fun ensureTts() {
@@ -37,18 +41,24 @@ class NaraVoiceEngine(private val ctx: Context) {
         ensureTts()
         if (!ready) return ""
 
-        val locale = when {
-            text.any { it.code in 0x1000..0x109F } -> Locale("my", "MM")
-            text.any { it.code in 0x4E00..0x9FFF } -> Locale.CHINA
-            else -> Locale.US
+        // Prefer Burmese locale; fallback to US if not available
+        val burmese = Locale("my", "MM")
+        val chosen = try {
+            val avail = tts?.isLanguageAvailable(burmese) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            if (avail >= TextToSpeech.LANG_AVAILABLE) burmese else Locale.US
+        } catch (_: Exception) {
+            Locale.US
         }
-        tts?.language = locale
+        try {
+            tts?.language = chosen
+        } catch (_: Exception) {}
 
+        // Speaker shaping: pitch / rate
         val pitch = when (speakerId) {
-            0 -> 0.85f
-            1 -> 1.15f
-            2 -> 0.75f
-            3 -> 1.25f
+            0 -> 0.85f   // Male
+            1 -> 1.20f   // Female
+            2 -> 0.70f   // Cinematic (deep)
+            3 -> 1.30f   // Energetic (high)
             else -> 1.0f
         }
         val rate = when (speakerId) {
@@ -71,8 +81,8 @@ class NaraVoiceEngine(private val ctx: Context) {
         val ok = tts?.synthesizeToFile(text, params, wav, key)
         if (ok != TextToSpeech.SUCCESS) return ""
 
-        latch.await(15, TimeUnit.SECONDS)
-        return if (wav.exists()) wav.absolutePath else ""
+        latch.await(20, TimeUnit.SECONDS)
+        return if (wav.exists() && wav.length() > 44) wav.absolutePath else ""
     }
 
     private fun cacheKey(text: String, spk: Int, speed: Float): String {
