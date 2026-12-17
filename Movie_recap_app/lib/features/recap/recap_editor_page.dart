@@ -49,7 +49,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     Icons.text_fields,
     Icons.emoji_emotions_outlined,
     Icons.auto_awesome,
-    Icons.transition_filled,
+    Icons.swap_horiz_rounded,
     Icons.music_note,
     Icons.speed,
   ];
