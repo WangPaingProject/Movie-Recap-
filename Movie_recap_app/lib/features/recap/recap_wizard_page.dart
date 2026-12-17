@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:video_player/video_player.dart';
 import 'package:flutter/material.dart';
 import 'recap_editor_page.dart';
 import '../../data/models/recap_project.dart';
@@ -51,17 +53,31 @@ class _RecapWizardPageState extends State<RecapWizardPage> {
 
   Future<void> _create() async {
     if (_videoPath == null) return;
+    // Read the real video length (was hard-coded to 60 seconds)
+    double dur = 60;
+    try {
+      final c = VideoPlayerController.file(File(_videoPath!));
+      await c.initialize();
+      dur = c.value.duration.inMilliseconds / 1000.0;
+      await c.dispose();
+    } catch (_) {}
     final project = RecapProject(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      movieTitle: _title.isEmpty ? 'Untitled' : _title,
+      movieTitle: _titleCtrl.text.isEmpty ? 'Untitled' : _titleCtrl.text,
       sourcePath: _videoPath!,
-      scenes: [Scene(src: _videoPath!, start: 0, duration: 60)],
+      scenes: [Scene(src: _videoPath!, start: 0, duration: dur)],
       speakerId: _speakerId,
     );
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => RecapEditorPage(project: project)),
+      MaterialPageRoute(
+        builder: (_) => RecapEditorPage(
+          project: project,
+          autoAI: _autoAI,
+          sourceLang: _langSource,
+        ),
+      ),
     );
   }
 
