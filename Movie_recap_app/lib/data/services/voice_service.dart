@@ -15,24 +15,18 @@ class VoiceService {
     'Energetic (မြန်မာ)',
   ];
 
-  // Gemini TTS prebuilt voices
-  // Puck = Male, Aoede = Female, Charon = Deep Male, Fenrir = Energetic
   static const _geminiVoices = [
-    'Puck',     // Narrator Male
-    'Aoede',    // Narrator Female
-    'Charon',   // Cinematic
-    'Fenrir',   // Energetic
+    'Puck',    // Male
+    'Aoede',   // Female
+    'Charon',  // Cinematic
+    'Fenrir',  // Energetic
   ];
 
   static const _ttsModels = [
-    'gemini-3.1-flash-tts-preview',
     'gemini-2.5-flash-preview-tts',
     'gemini-2.5-pro-preview-tts',
   ];
 
-  /// Synthesize one subtitle line.
-  /// Returns WAV path (Gemini or Android fallback), or empty string on fail.
-  /// Error message can be read via [lastError].
   static String lastError = '';
 
   static Future<String> synthesizeCached(
@@ -42,7 +36,6 @@ class VoiceService {
     String? geminiKey,
   }) async {
     lastError = '';
-
     if (text.trim().isEmpty) {
       lastError = 'Empty subtitle text';
       return '';
@@ -58,7 +51,7 @@ class VoiceService {
       return wavFile.path;
     }
 
-    // ---- 1) Try Gemini TTS ----
+    // 1) Try Gemini TTS
     if (geminiKey != null && geminiKey.isNotEmpty) {
       final geminiPath = await _geminiTts(
         text: text,
@@ -71,7 +64,7 @@ class VoiceService {
       lastError = 'Missing Gemini API key';
     }
 
-    // ---- 2) Fallback: Android native TTS ----
+    // 2) Android TTS fallback
     final nativePath = await _androidTts(
       text: text,
       speakerId: speakerId,
@@ -79,12 +72,10 @@ class VoiceService {
     );
     if (nativePath.isNotEmpty) return nativePath;
 
-    // Both failed — compose error
-    if (lastError.isEmpty) lastError = 'TTS failed (Gemini + Android)';
+    if (lastError.isEmpty) lastError = 'TTS failed';
     return '';
   }
 
-  // ================= GEMINI TTS =================
   static Future<String> _geminiTts({
     required String text,
     required int speakerId,
@@ -92,11 +83,9 @@ class VoiceService {
     required File wavFile,
   }) async {
     final voiceName = _geminiVoices[speakerId.clamp(0, 3)];
-
-    // Burmese language instruction + pronunciation hint
     final prompt =
-        'Read this Burmese text aloud naturally in a clear Burmese voice. '
-        'Do not translate. Do not add anything.\n\n$text';
+        'Speak the following Burmese sentence naturally in Burmese language. '
+        'Do not translate. Read exactly as written:\n$text';
 
     for (final model in _ttsModels) {
       try {
@@ -116,12 +105,9 @@ class VoiceService {
             'responseModalities': ['AUDIO'],
             'speechConfig': {
               'voiceConfig': {
-                'prebuiltVoiceConfig': {
-                  'voiceName': voiceName,
-                }
-              },
-              'languageCode': 'my-MM',
-            },
+                'prebuiltVoiceConfig': {'voiceName': voiceName}
+              }
+            }
           },
         };
 
@@ -174,7 +160,6 @@ class VoiceService {
     return '';
   }
 
-  // ================= ANDROID NATIVE TTS =================
   static Future<String> _androidTts({
     required String text,
     required int speakerId,
@@ -195,7 +180,6 @@ class VoiceService {
     }
   }
 
-  // ================= WAV helper =================
   static Uint8List _pcmToWav(
       Uint8List pcm, int sampleRate, int channels, int bitsPerSample) {
     final byteRate = sampleRate * channels * bitsPerSample ~/ 8;
