@@ -24,10 +24,29 @@ class VoiceService {
 
   static const _ttsModels = [
     'gemini-2.5-flash-preview-tts',
+    'gemini-3.1-flash-tts-preview',
     'gemini-2.5-pro-preview-tts',
   ];
 
   static String lastError = '';
+
+  /// Duration of a PCM WAV file in ms (0 if unreadable).
+  static Future<int> wavDurationMs(String path) async {
+    try {
+      final f = File(path);
+      final b = await f.openRead(0, 44).fold<List<int>>([], (a, c) => a..addAll(c));
+      if (b.length < 44) return 0;
+      final d = ByteData.sublistView(Uint8List.fromList(b));
+      final ch = d.getUint16(22, Endian.little);
+      final sr = d.getUint32(24, Endian.little);
+      final bits = d.getUint16(34, Endian.little);
+      final bytesPerSec = sr * ch * bits ~/ 8;
+      if (bytesPerSec == 0) return 0;
+      return ((await f.length()) - 44) * 1000 ~/ bytesPerSec;
+    } catch (_) {
+      return 0;
+    }
+  }
 
   static Future<String> synthesizeCached(
     String text,
@@ -111,14 +130,28 @@ class VoiceService {
           },
         };
 
-        final response = await http.post(
+        http.Response response = await http.post(
           url,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(body),
         );
+        // Free-tier TTS has a very low per-minute quota: wait and retry on 429
+        for (var attempt = 0;
+            response.statusCode == 429 && attempt < 3;
+            attempt++) {
+          await Future.delayed(Duration(seconds: 20 * (attempt + 1)));
+          response = await http.post(
+            url,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          );
+        }
 
         if (response.statusCode != 200) {
-          lastError = 'Gemini $model HTTP ${response.statusCode}';
+          final snippet = response.body.length > 160
+              ? response.body.substring(0, 160)
+              : response.body;
+          lastError = 'Gemini $model HTTP ${response.statusCode}: $snippet';
           continue;
         }
 
