@@ -1,30 +1,39 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 class VoiceService {
+  static const _nativeCh = MethodChannel('recap/native');
+
   static const speakerNames = [
-    'Narrator Male',
-    'Narrator Female',
-    'Cinematic',
-    'Energetic',
+    'Narrator Male (မြန်မာ)',
+    'Narrator Female (မြန်မာ)',
+    'Cinematic (မြန်မာ)',
+    'Energetic (မြန်မာ)',
   ];
 
+  // Gemini TTS prebuilt voices
+  // Puck = Male, Aoede = Female, Charon = Deep Male, Fenrir = Energetic
   static const _geminiVoices = [
-    'Puck',     // Male
-    'Aoede',    // Female
+    'Puck',     // Narrator Male
+    'Aoede',    // Narrator Female
     'Charon',   // Cinematic
     'Fenrir',   // Energetic
   ];
 
-  // Models to try in order (latest first)
   static const _ttsModels = [
     'gemini-3.1-flash-tts-preview',
     'gemini-2.5-flash-preview-tts',
     'gemini-2.5-pro-preview-tts',
   ];
+
+  /// Synthesize one subtitle line.
+  /// Returns WAV path (Gemini or Android fallback), or empty string on fail.
+  /// Error message can be read via [lastError].
+  static String lastError = '';
 
   static Future<String> synthesizeCached(
     String text,
@@ -32,19 +41,62 @@ class VoiceService {
     double speed = 1.0,
     String? geminiKey,
   }) async {
-    if (geminiKey == null || geminiKey.isEmpty) return '';
+    lastError = '';
+
+    if (text.trim().isEmpty) {
+      lastError = 'Empty subtitle text';
+      return '';
+    }
 
     final cacheDir = await getTemporaryDirectory();
     final voiceDir = Directory('${cacheDir.path}/voice_cache');
     if (!await voiceDir.exists()) await voiceDir.create(recursive: true);
 
-    final key = '${text.hashCode}_$speakerId';
+    final key = '${text.hashCode}_${speakerId}_${speed.toStringAsFixed(2)}';
     final wavFile = File('${voiceDir.path}/$key.wav');
     if (await wavFile.exists() && await wavFile.length() > 44) {
       return wavFile.path;
     }
 
+    // ---- 1) Try Gemini TTS ----
+    if (geminiKey != null && geminiKey.isNotEmpty) {
+      final geminiPath = await _geminiTts(
+        text: text,
+        speakerId: speakerId,
+        geminiKey: geminiKey,
+        wavFile: wavFile,
+      );
+      if (geminiPath.isNotEmpty) return geminiPath;
+    } else {
+      lastError = 'Missing Gemini API key';
+    }
+
+    // ---- 2) Fallback: Android native TTS ----
+    final nativePath = await _androidTts(
+      text: text,
+      speakerId: speakerId,
+      speed: speed,
+    );
+    if (nativePath.isNotEmpty) return nativePath;
+
+    // Both failed — compose error
+    if (lastError.isEmpty) lastError = 'TTS failed (Gemini + Android)';
+    return '';
+  }
+
+  // ================= GEMINI TTS =================
+  static Future<String> _geminiTts({
+    required String text,
+    required int speakerId,
+    required String geminiKey,
+    required File wavFile,
+  }) async {
     final voiceName = _geminiVoices[speakerId.clamp(0, 3)];
+
+    // Burmese language instruction + pronunciation hint
+    final prompt =
+        'Read this Burmese text aloud naturally in a clear Burmese voice. '
+        'Do not translate. Do not add anything.\n\n$text';
 
     for (final model in _ttsModels) {
       try {
@@ -56,7 +108,7 @@ class VoiceService {
           'contents': [
             {
               'parts': [
-                {'text': text}
+                {'text': prompt}
               ]
             }
           ],
@@ -67,8 +119,9 @@ class VoiceService {
                 'prebuiltVoiceConfig': {
                   'voiceName': voiceName,
                 }
-              }
-            }
+              },
+              'languageCode': 'my-MM',
+            },
           },
         };
 
@@ -78,20 +131,32 @@ class VoiceService {
           body: jsonEncode(body),
         );
 
-        if (response.statusCode != 200) continue;
+        if (response.statusCode != 200) {
+          lastError = 'Gemini $model HTTP ${response.statusCode}';
+          continue;
+        }
 
         final data = jsonDecode(response.body);
         final parts = data['candidates']?[0]?['content']?['parts'] as List?;
-        if (parts == null || parts.isEmpty) continue;
+        if (parts == null || parts.isEmpty) {
+          lastError = 'Gemini $model: no parts';
+          continue;
+        }
 
         final inlineData = parts[0]['inlineData'];
-        if (inlineData == null) continue;
+        if (inlineData == null) {
+          lastError = 'Gemini $model: no inlineData';
+          continue;
+        }
 
         final base64Audio = inlineData['data'] as String?;
-        if (base64Audio == null || base64Audio.isEmpty) continue;
+        if (base64Audio == null || base64Audio.isEmpty) {
+          lastError = 'Gemini $model: empty audio';
+          continue;
+        }
 
-        // Read mime type to get sample rate (e.g. audio/L16;rate=24000)
-        final mime = inlineData['mimeType'] as String? ?? 'audio/L16;rate=24000';
+        final mime =
+            inlineData['mimeType'] as String? ?? 'audio/L16;rate=24000';
         int sampleRate = 24000;
         final rateMatch = RegExp(r'rate=(\d+)').firstMatch(mime);
         if (rateMatch != null) {
@@ -102,13 +167,35 @@ class VoiceService {
         final wavBytes = _pcmToWav(bytes, sampleRate, 1, 16);
         await wavFile.writeAsBytes(wavBytes);
         return wavFile.path;
-      } catch (_) {
-        // Try next model
+      } catch (e) {
+        lastError = 'Gemini $model: $e';
       }
     }
     return '';
   }
 
+  // ================= ANDROID NATIVE TTS =================
+  static Future<String> _androidTts({
+    required String text,
+    required int speakerId,
+    required double speed,
+  }) async {
+    try {
+      final path = await _nativeCh.invokeMethod<String>('voice', {
+        'text': text,
+        'speaker': speakerId,
+        'speed': speed,
+      });
+      if (path != null && path.isNotEmpty) return path;
+      lastError = 'Android TTS returned empty';
+      return '';
+    } catch (e) {
+      lastError = 'Android TTS error: $e';
+      return '';
+    }
+  }
+
+  // ================= WAV helper =================
   static Uint8List _pcmToWav(
       Uint8List pcm, int sampleRate, int channels, int bitsPerSample) {
     final byteRate = sampleRate * channels * bitsPerSample ~/ 8;
