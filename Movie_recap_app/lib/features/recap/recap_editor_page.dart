@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
-import '../../core/l10n/generated/app_localizations.dart';
 import '../../data/models/recap_project.dart';
 import '../../data/models/scene.dart';
 import '../../data/models/subtitle.dart';
@@ -82,12 +81,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         });
       }
     });
-
-    Future.delayed(const Duration(milliseconds: 800), () {
-      if (mounted && p.subtitles.isEmpty) {
-        _generateAI();
-      }
-    });
   }
 
   @override
@@ -107,16 +100,10 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
             Expanded(
               child: Column(
                 children: [
-                  Expanded(
-                    flex: 5,
-                    child: _videoPreview(),
-                  ),
+                  Expanded(flex: 5, child: _videoPreview()),
                   _subtitlePanel(),
                   _toolbar(),
-                  Expanded(
-                    flex: 3,
-                    child: _timeline(),
-                  ),
+                  Expanded(flex: 3, child: _timeline()),
                   _bottomBar(),
                 ],
               ),
@@ -194,7 +181,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
               child: LivePreview(
                 project: p,
                 playhead: _playhead,
-                onTap: _onPreviewTap,
+                onTap: (d) {},
               ),
             ),
           ),
@@ -270,8 +257,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         children: [
           Row(
             children: [
-              const Icon(Icons.subtitles_rounded,
-                  color: _blue, size: 16),
+              const Icon(Icons.subtitles_rounded, color: _blue, size: 16),
               const SizedBox(width: 6),
               const Text(
                 'Subtitle',
@@ -292,8 +278,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                   ),
                   child: Text(
                     '#${sub.index}',
-                    style: const TextStyle(
-                        color: _blue, fontSize: 10),
+                    style: const TextStyle(color: _blue, fontSize: 10),
                   ),
                 ),
             ],
@@ -360,8 +345,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                         SizedBox(width: 3),
                         Text(
                           'Voice ready',
-                          style: TextStyle(
-                              color: _orange, fontSize: 10),
+                          style: TextStyle(color: _orange, fontSize: 10),
                         ),
                       ],
                     ),
@@ -403,8 +387,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
             onTap: () => _onToolTap(i),
             child: Container(
               width: 70,
-              margin: const EdgeInsets.symmetric(
-                  horizontal: 4, vertical: 8),
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               decoration: BoxDecoration(
                 color: active ? _blue : Colors.white.withOpacity(0.04),
                 borderRadius: BorderRadius.circular(12),
@@ -416,8 +399,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                   const SizedBox(height: 4),
                   Text(
                     _toolLabels[i],
-                    style: const TextStyle(
-                        fontSize: 9, color: Colors.white70),
+                    style: const TextStyle(fontSize: 9, color: Colors.white70),
                   ),
                 ],
               ),
@@ -431,16 +413,16 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   void _onToolTap(int i) {
     setState(() => _selectedTool = i);
     switch (i) {
-      case 2: // Delete
+      case 2:
         _applyAutoDelete(2);
         break;
-      case 5: // AI Script
+      case 5:
         _generateAI();
         break;
-      case 6: // Transition
+      case 6:
         setState(() => p.transition = (p.transition + 1) % 4);
         break;
-      case 7: // Audio
+      case 7:
         _generateVoices();
         break;
       default:
@@ -466,8 +448,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
               final t = dur * (i / 5);
               return Text(
                 _fmtTime(t),
-                style: const TextStyle(
-                    color: Colors.white54, fontSize: 10),
+                style: const TextStyle(color: Colors.white54, fontSize: 10),
               );
             }),
           ),
@@ -533,8 +514,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
-              thumbShape:
-                  const RoundSliderThumbShape(enabledThumbRadius: 7),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
               activeTrackColor: const Color(0xFFEF4444),
               inactiveTrackColor: Colors.white12,
               thumbColor: const Color(0xFFEF4444),
@@ -619,28 +599,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     return '$m:$s';
   }
 
-  Future<void> _detectSilence() async {
-    if (p.scenes.isEmpty) return;
-    setState(() => _detecting = true);
-    try {
-      final silences = await FfmpegService.detectSilence(
-        p.scenes[_selectedScene].src,
-        noiseDb: -50,
-        minDur: 2.0,
-      );
-      final newScenes = <Scene>[];
-      for (final s in p.scenes) {
-        newScenes.addAll(s.cutSilences(silences, minDur: 2.0));
-      }
-      setState(() {
-        p.scenes = newScenes;
-        if (_selectedScene >= p.scenes.length) _selectedScene = 0;
-      });
-    } finally {
-      if (mounted) setState(() => _detecting = false);
-    }
-  }
-
   void _applyAutoDelete(int seconds) {
     if (p.scenes.isEmpty) return;
     final scene = p.scenes[_selectedScene];
@@ -656,17 +614,25 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     if (state.geminiKey == null || state.geminiKey!.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Set Gemini API key in Settings first')),
+        const SnackBar(content: Text('Set Gemini API key in Settings first')),
       );
       return;
     }
+
     setState(() => _aiBusy = true);
     String voiceError = '';
     try {
       final svc = GeminiService(key: state.geminiKey);
       final subs = await svc.generateRecap(title: p.movieTitle);
       if (!mounted) return;
+
+      if (subs.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('❌ No subtitles generated')),
+        );
+        return;
+      }
+
       setState(() => p.subtitles = subs);
 
       int voiceCount = 0;
@@ -683,6 +649,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
           voiceError = VoiceService.lastError;
         }
       }
+
       if (mounted) {
         setState(() {});
         final msg = voiceCount == 0
@@ -691,14 +658,17 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),
-            duration: const Duration(seconds: 4),
+            duration: const Duration(seconds: 5),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('❌ AI error: $e')),
+          SnackBar(
+            content: Text('❌ AI error: $e'),
+            duration: const Duration(seconds: 5),
+          ),
         );
       }
     } finally {
@@ -708,7 +678,13 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
   Future<void> _generateVoices() async {
     final state = context.read<AppState>();
-    if (state.geminiKey == null || state.geminiKey!.isEmpty) return;
+    if (state.geminiKey == null || state.geminiKey!.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Set Gemini API key in Settings first')),
+      );
+      return;
+    }
     String lastErr = '';
     int done = 0;
     for (final sub in p.subtitles) {
@@ -864,10 +840,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         );
       }
     }
-  }
-
-  void _onPreviewTap(TapDownDetails d) {
-    // Tap preview → toggle subtitle editing (already handled in widget)
   }
 
   void _save() {
