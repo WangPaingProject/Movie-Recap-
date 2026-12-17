@@ -13,12 +13,13 @@ import '../../data/services/app_state.dart';
 import '../../data/services/ffmpeg_service.dart';
 import '../../data/services/gemini_service.dart';
 import '../../data/services/voice_service.dart';
-import 'widgets/font_picker.dart';
 import 'widgets/live_preview.dart';
-import 'widgets/scene_trim_bar.dart';
-import 'widgets/subtitle_editor.dart';
-import 'widgets/timeline_editor.dart';
-import 'widgets/transition_picker.dart';
+
+const _bg = Color(0xFF0D0F1B);
+const _panel = Color(0xFF171A2A);
+const _blue = Color(0xFF2563EB);
+const _purple = Color(0xFF8B5CF6);
+const _orange = Color(0xFFF59E0B);
 
 class RecapEditorPage extends StatefulWidget {
   final RecapProject project;
@@ -38,7 +39,32 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
   late RecapProject p;
   int _selectedScene = 0;
+  int _selectedTool = 0;
   double _playhead = 0;
+
+  final _tools = [
+    Icons.near_me,
+    Icons.content_cut,
+    Icons.delete_outline,
+    Icons.text_fields,
+    Icons.emoji_emotions_outlined,
+    Icons.auto_awesome,
+    Icons.transition_filled,
+    Icons.music_note,
+    Icons.speed,
+  ];
+
+  final _toolLabels = [
+    'Select',
+    'Split',
+    'Delete',
+    'Text',
+    'Sticker',
+    'AI Script',
+    'Transition',
+    'Audio',
+    'Speed',
+  ];
 
   @override
   void initState() {
@@ -72,120 +98,516 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0E0E12),
+      backgroundColor: _bg,
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
+            _topBar(),
+            Expanded(
+              child: Column(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                        color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
+                  Expanded(
+                    flex: 5,
+                    child: _videoPreview(),
                   ),
-                  const Spacer(),
-                  _TopAction(
-                    icon: Icons.save_rounded,
-                    label: 'Save',
-                    onTap: _save,
+                  _subtitlePanel(),
+                  _toolbar(),
+                  Expanded(
+                    flex: 3,
+                    child: _timeline(),
                   ),
-                  const SizedBox(width: 8),
-                  _TopAction(
-                    icon: Icons.movie_creation_rounded,
-                    label: 'Render',
-                    gradient: true,
-                    onTap: _render,
-                  ),
+                  _bottomBar(),
                 ],
               ),
             ),
-            Expanded(
-              flex: 4,
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- TOP BAR ----------
+  Widget _topBar() {
+    return Container(
+      height: 60,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+          const Expanded(
+            child: Text(
+              'Recap Project',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Colors.white24),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: _save,
+            icon: const Icon(Icons.save_rounded, size: 16),
+            label: const Text('Save', style: TextStyle(fontSize: 12)),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _blue,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: _render,
+            icon: const Icon(Icons.upload_rounded, size: 16),
+            label: const Text('Export', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- VIDEO PREVIEW ----------
+  Widget _videoPreview() {
+    return Container(
+      margin: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
               child: LivePreview(
                 project: p,
                 playhead: _playhead,
                 onTap: _onPreviewTap,
               ),
             ),
-            if (p.scenes.isNotEmpty)
-              SceneTrimBar(
-                scene: p.scenes[_selectedScene.clamp(0, p.scenes.length - 1)],
-                detecting: _detecting,
-                onDetectSilence: _detectSilence,
-                onAutoDelete2: () => _applyAutoDelete(2),
-                onAutoDelete3: () => _applyAutoDelete(3),
-                onAutoDelete5: () => _applyAutoDelete(5),
-              ),
-            Container(
-              height: 90,
-              color: const Color(0xFF14141A),
-              child: TimelineEditor(
-                project: p,
-                playhead: _playhead,
-                onSeek: (t) => setState(() => _playhead = t),
-                onSceneSelect: (i) => setState(() => _selectedScene = i),
-              ),
+          ),
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                const SizedBox(width: 14),
+                Text(
+                  '${_fmtTime(_playhead)} / ${_fmtTime(p.totalDuration)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: () {
+                    setState(() => _playhead =
+                        (_playhead - 5).clamp(0.0, p.totalDuration));
+                  },
+                  icon: const Icon(Icons.skip_previous_rounded,
+                      color: Colors.white),
+                ),
+                IconButton(
+                  onPressed: _togglePlay,
+                  icon: const Icon(Icons.play_arrow_rounded,
+                      size: 28, color: Colors.white),
+                ),
+                IconButton(
+                  onPressed: () {
+                    setState(() => _playhead =
+                        (_playhead + 5).clamp(0.0, p.totalDuration));
+                  },
+                  icon: const Icon(Icons.skip_next_rounded,
+                      color: Colors.white),
+                ),
+                const Spacer(),
+                Container(
+                  margin: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text('16:9',
+                      style: TextStyle(color: Colors.white70, fontSize: 10)),
+                ),
+              ],
             ),
-            if (p.editingSubtitle && p.subtitles.isNotEmpty)
-              SizedBox(
-                height: 140,
-                child: SubtitleEditor(
-                  subtitle: p.subtitles.first,
-                  onChanged: (s) => setState(() => p.updateSubtitle(s)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _togglePlay() {
+    // Playhead increment demo (real video player handles play/pause)
+    setState(() {
+      _playhead = (_playhead + 1).clamp(0.0, p.totalDuration);
+    });
+  }
+
+  // ---------- SUBTITLE PANEL ----------
+  Widget _subtitlePanel() {
+    final sub = p.subtitles.isNotEmpty ? p.subtitles.first : null;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.subtitles_rounded,
+                  color: _blue, size: 16),
+              const SizedBox(width: 6),
+              const Text(
+                'Subtitle',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            Container(
-              color: const Color(0xFF14141A),
-              child: Column(
-                children: [
-                  FontPicker(
-                    initialIndex: p.fontStyle,
-                    onChanged: (i) => setState(() => p.fontStyle = i),
+              const Spacer(),
+              if (sub != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: _blue.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(6),
                   ),
-                  TransitionPicker(
-                    initialIndex: p.transition,
-                    onChanged: (i) => setState(() => p.transition = i),
+                  child: Text(
+                    '#${sub.index}',
+                    style: const TextStyle(
+                        color: _blue, fontSize: 10),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (sub == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Tap ✨ AI Script to generate subtitles',
+                style: TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _bg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: TextFormField(
+                key: ValueKey(sub.index),
+                initialValue: sub.text,
+                maxLines: 2,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  hintText: 'Write subtitle...',
+                  hintStyle: TextStyle(color: Colors.white38),
+                ),
+                onChanged: (v) => setState(() => sub.text = v),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _iconBtn(Icons.format_bold),
+              _iconBtn(Icons.format_italic),
+              _iconBtn(Icons.format_align_center),
+              _iconBtn(Icons.color_lens_rounded),
+              _iconBtn(Icons.text_fields_rounded),
+            ],
+          ),
+          if (sub != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.access_time_rounded,
+                      size: 14, color: Colors.white54),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${_fmtTime(sub.start.inSeconds.toDouble())} → ${_fmtTime(sub.end.inSeconds.toDouble())}',
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 11),
                   ),
                 ],
               ),
             ),
-            if (_rendering)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: _renderProgress,
-                        minHeight: 6,
-                        backgroundColor: Colors.white10,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Rendering ${(_renderProgress * 100).toStringAsFixed(0)}%',
-                      style: const TextStyle(
-                          color: Colors.white70, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            _Toolbar(
-              aiBusy: _aiBusy,
-              onGenerateAI: _generateAI,
-              onAddSubtitle: _addSubtitle,
-              onPickLogo: _pickLogo,
-            ),
-          ],
-        ),
+        ],
       ),
     );
+  }
+
+  Widget _iconBtn(IconData icon) {
+    return InkWell(
+      onTap: () {},
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: Colors.white70, size: 16),
+      ),
+    );
+  }
+
+  // ---------- TOOLBAR ----------
+  Widget _toolbar() {
+    return Container(
+      height: 72,
+      color: _panel,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        itemCount: _tools.length,
+        itemBuilder: (c, i) {
+          final active = _selectedTool == i;
+          return GestureDetector(
+            onTap: () => _onToolTap(i),
+            child: Container(
+              width: 70,
+              margin: const EdgeInsets.symmetric(
+                  horizontal: 4, vertical: 8),
+              decoration: BoxDecoration(
+                color: active ? _blue : Colors.white.withOpacity(0.04),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(_tools[i], size: 20, color: Colors.white),
+                  const SizedBox(height: 4),
+                  Text(
+                    _toolLabels[i],
+                    style: const TextStyle(
+                        fontSize: 9, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _onToolTap(int i) {
+    setState(() => _selectedTool = i);
+    switch (i) {
+      case 2: // Delete
+        _applyAutoDelete(2);
+        break;
+      case 5: // AI Script
+        _generateAI();
+        break;
+      case 6: // Transition
+        setState(() => p.transition = (p.transition + 1) % 4);
+        break;
+      case 7: // Audio
+        _generateVoices();
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ---------- TIMELINE ----------
+  Widget _timeline() {
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          // Time markers
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(6, (i) {
+              final dur = p.totalDuration;
+              final t = dur * (i / 5);
+              return Text(
+                _fmtTime(t),
+                style: const TextStyle(
+                    color: Colors.white54, fontSize: 10),
+              );
+            }),
+          ),
+          const SizedBox(height: 8),
+          // Scene track
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: p.scenes.asMap().entries.map((e) {
+                final idx = e.key;
+                final scene = e.value;
+                final flex = (scene.duration * 100).round().clamp(1, 100000);
+                final active = _selectedScene == idx;
+                return Expanded(
+                  flex: flex,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _selectedScene = idx),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [_blue, _purple],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        border: active
+                            ? Border.all(color: Colors.white, width: 2)
+                            : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Scene ${idx + 1}\n${scene.duration.toStringAsFixed(1)}s',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          // Subtitle track
+          SizedBox(
+            height: 18,
+            child: Row(
+              children: List.generate(
+                p.subtitles.isEmpty ? 4 : p.subtitles.length,
+                (i) => Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: _orange,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Playhead slider
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape:
+                  const RoundSliderThumbShape(enabledThumbRadius: 7),
+              activeTrackColor: const Color(0xFFEF4444),
+              inactiveTrackColor: Colors.white12,
+              thumbColor: const Color(0xFFEF4444),
+              overlayColor: const Color(0xFFEF4444).withOpacity(0.2),
+            ),
+            child: Slider(
+              value: _playhead.clamp(0.0, p.totalDuration),
+              min: 0,
+              max: p.totalDuration > 0 ? p.totalDuration : 84,
+              onChanged: (v) => setState(() => _playhead = v),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- BOTTOM BAR ----------
+  Widget _bottomBar() {
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: const BoxDecoration(
+        color: _panel,
+        border: Border(top: BorderSide(color: Colors.white10)),
+      ),
+      child: Row(
+        children: [
+          Text(
+            'Duration: ${_fmtTime(p.totalDuration)}',
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
+          ),
+          const Spacer(),
+          if (_rendering)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: _renderProgress,
+                    minHeight: 6,
+                    backgroundColor: Colors.white10,
+                    color: _blue,
+                  ),
+                ),
+              ),
+            )
+          else
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white24),
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              onPressed: _save,
+              icon: const Icon(Icons.save_rounded, size: 14),
+              label: const Text('Save Draft', style: TextStyle(fontSize: 11)),
+            ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _blue,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            onPressed: _render,
+            icon: const Icon(Icons.upload_rounded, size: 14),
+            label: const Text('Export Video', style: TextStyle(fontSize: 11)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- ACTIONS ----------
+  String _fmtTime(double sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).floor().toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   Future<void> _detectSilence() async {
@@ -205,11 +627,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         p.scenes = newScenes;
         if (_selectedScene >= p.scenes.length) _selectedScene = 0;
       });
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.silenceDetected)),
-      );
     } finally {
       if (mounted) setState(() => _detecting = false);
     }
@@ -229,9 +646,9 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     final state = context.read<AppState>();
     if (state.geminiKey == null || state.geminiKey!.isEmpty) {
       if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.apiKeyRequired)),
+        const SnackBar(
+            content: Text('Set Gemini API key in Settings first')),
       );
       return;
     }
@@ -241,25 +658,10 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       final subs = await svc.generateRecap(title: p.movieTitle);
       if (!mounted) return;
       setState(() => p.subtitles = subs);
-
-      int voiceCount = 0;
-      for (final sub in subs) {
-        final path = await VoiceService.synthesizeCached(
-          sub.text,
-          p.speakerId,
-          geminiKey: state.geminiKey,
-        );
-        sub.audioPath = path;
-        if (path.isNotEmpty) voiceCount++;
-      }
+      await _generateVoices();
       if (mounted) {
-        setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '✅ ${subs.length} subtitles · $voiceCount voices ready',
-            ),
-          ),
+          SnackBar(content: Text('✅ ${subs.length} subtitles ready')),
         );
       }
     } catch (e) {
@@ -271,6 +673,21 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
+  }
+
+  Future<void> _generateVoices() async {
+    final state = context.read<AppState>();
+    if (state.geminiKey == null || state.geminiKey!.isEmpty) return;
+    for (final sub in p.subtitles) {
+      if (sub.audioPath != null && sub.audioPath!.isNotEmpty) continue;
+      final path = await VoiceService.synthesizeCached(
+        sub.text,
+        p.speakerId,
+        geminiKey: state.geminiKey,
+      );
+      sub.audioPath = path;
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _render() async {
@@ -386,180 +803,28 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
       setState(() => _renderProgress = 1.0);
       if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
       setState(() => _rendering = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${l10n.renderDone}: $output')),
+        SnackBar(content: Text('✅ Render done: $output')),
       );
     } catch (e) {
       if (mounted) setState(() => _rendering = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Render failed: $e')),
+          SnackBar(content: Text('❌ Render failed: $e')),
         );
       }
     }
   }
 
   void _onPreviewTap(TapDownDetails d) {
-    setState(() => p.editingSubtitle = !p.editingSubtitle);
-  }
-
-  void _addSubtitle() {
-    final last = p.subtitles.isEmpty ? Duration.zero : p.subtitles.last.end;
-    setState(() {
-      p.subtitles.add(Subtitle(
-        index: p.subtitles.length + 1,
-        start: last,
-        end: last + const Duration(seconds: 3),
-        text: 'New subtitle',
-      ));
-    });
-  }
-
-  Future<void> _pickLogo() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.image);
-    if (result == null || result.files.isEmpty) return;
-    final path = result.files.single.path;
-    if (path == null) return;
-    setState(() => p.logoPath = path);
+    // Tap preview → toggle subtitle editing
   }
 
   void _save() {
     context.read<AppState>().addProject(p);
-    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.projectSaved)),
-    );
-  }
-}
-
-class _TopAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool gradient;
-  final VoidCallback onTap;
-
-  const _TopAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.gradient = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    final bg = gradient ? primary : Colors.white.withOpacity(0.08);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: Colors.white),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Toolbar extends StatelessWidget {
-  final bool aiBusy;
-  final VoidCallback onGenerateAI;
-  final VoidCallback onAddSubtitle;
-  final VoidCallback onPickLogo;
-
-  const _Toolbar({
-    required this.aiBusy,
-    required this.onGenerateAI,
-    required this.onAddSubtitle,
-    required this.onPickLogo,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF14141A),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _ToolBtn(
-            icon: aiBusy
-                ? Icons.hourglass_top_rounded
-                : Icons.auto_awesome_rounded,
-            label: aiBusy ? 'Generating...' : 'AI Script',
-            onTap: aiBusy ? () {} : onGenerateAI,
-            primary: true,
-          ),
-          _ToolBtn(
-            icon: Icons.subtitles_rounded,
-            label: 'Subtitle',
-            onTap: onAddSubtitle,
-          ),
-          _ToolBtn(
-            icon: Icons.image_rounded,
-            label: 'Logo',
-            onTap: onPickLogo,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToolBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-
-  const _ToolBtn({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = primary
-        ? Theme.of(context).colorScheme.primary
-        : Colors.white.withOpacity(0.85);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: c, size: 26),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(color: c, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
+      const SnackBar(content: Text('✅ Project saved')),
     );
   }
 }
