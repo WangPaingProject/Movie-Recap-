@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:video_player/video_player.dart';
 import '../../../data/models/recap_project.dart';
 
@@ -23,6 +24,8 @@ class _LivePreviewState extends State<LivePreview> {
   VideoPlayerController? _controller;
   bool _ready = false;
   String? _lastPath;
+  final AudioPlayer _voice = AudioPlayer();
+  int? _lastSubIndex;
 
   @override
   void initState() {
@@ -42,6 +45,7 @@ class _LivePreviewState extends State<LivePreview> {
       final c = VideoPlayerController.file(File(src));
       _controller = c;
       await c.initialize();
+      c.addListener(_onTick);
       if (!mounted) return;
       await c.seekTo(widget.project.playhead);
       setState(() => _ready = true);
@@ -65,8 +69,37 @@ class _LivePreviewState extends State<LivePreview> {
     }
   }
 
+  /// Keeps the project playhead in step with the video and plays the
+  /// Burmese voice clip when a subtitle starts.
+  void _onTick() {
+    final c = _controller;
+    if (c == null || !mounted) return;
+    final proj = widget.project;
+    proj.playhead = c.value.position;
+    final hasVoice = proj.subtitles
+        .any((s) => s.audioPath != null && s.audioPath!.isNotEmpty);
+    c.setVolume(hasVoice ? 0.15 : 1.0);
+    final active = proj.activeSubtitles;
+    final cur = active.isEmpty ? null : active.first;
+    if (cur?.index != _lastSubIndex) {
+      _lastSubIndex = cur?.index;
+      final path = cur?.audioPath;
+      if (cur != null &&
+          c.value.isPlaying &&
+          path != null &&
+          path.isNotEmpty &&
+          File(path).existsSync()) {
+        _voice.stop();
+        _voice.play(DeviceFileSource(path));
+      }
+    }
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    _voice.dispose();
+    _controller?.removeListener(_onTick);
     _controller?.dispose();
     super.dispose();
   }
@@ -74,6 +107,7 @@ class _LivePreviewState extends State<LivePreview> {
   void _togglePlay() async {
     if (_controller == null || !_ready) return;
     if (_controller!.value.isPlaying) {
+      await _voice.stop();
       await _controller!.pause();
       setState(() {});
     } else {
