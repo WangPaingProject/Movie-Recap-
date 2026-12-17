@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +24,14 @@ const _orange = Color(0xFFF59E0B);
 
 class RecapEditorPage extends StatefulWidget {
   final RecapProject project;
-  const RecapEditorPage({super.key, required this.project});
+  final bool autoAI;
+  final String sourceLang;
+  const RecapEditorPage({
+    super.key,
+    required this.project,
+    this.autoAI = false,
+    this.sourceLang = 'English',
+  });
 
   @override
   State<RecapEditorPage> createState() => _RecapEditorPageState();
@@ -35,6 +44,9 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   bool _rendering = false;
   bool _detecting = false;
   bool _aiBusy = false;
+  String _aiStatus = '';
+  int _subIdx = 0;
+  final AudioPlayer _player = AudioPlayer();
 
   late RecapProject p;
   int _selectedScene = 0;
@@ -69,6 +81,9 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   void initState() {
     super.initState();
     p = widget.project;
+    if (widget.autoAI) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _generateAI());
+    }
     _progressSub = _progressCh.receiveBroadcastStream().listen((event) {
       if (!mounted) return;
       if (event is int) {
@@ -81,12 +96,12 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         });
       }
     });
-    // Auto AI disabled — user taps ✨ AI Script manually
   }
 
   @override
   void dispose() {
     _progressSub?.cancel();
+    _player.dispose();
     super.dispose();
   }
 
@@ -245,7 +260,8 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
 
   // ---------- SUBTITLE PANEL ----------
   Widget _subtitlePanel() {
-    final sub = p.subtitles.isNotEmpty ? p.subtitles.first : null;
+    if (_subIdx >= p.subtitles.length) _subIdx = 0;
+    final sub = p.subtitles.isNotEmpty ? p.subtitles[_subIdx] : null;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: const EdgeInsets.all(12),
@@ -269,21 +285,38 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                 ),
               ),
               const Spacer(),
-              if (sub != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: _blue.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '#${sub.index}',
-                    style: const TextStyle(color: _blue, fontSize: 10),
-                  ),
+              if (sub != null) ...[
+                InkWell(
+                  onTap: () => setState(() => _subIdx =
+                      (_subIdx - 1).clamp(0, p.subtitles.length - 1)),
+                  child: const Icon(Icons.chevron_left,
+                      color: Colors.white70, size: 22),
                 ),
+                Text(
+                  '${_subIdx + 1}/${p.subtitles.length}',
+                  style: const TextStyle(color: _blue, fontSize: 11),
+                ),
+                InkWell(
+                  onTap: () => setState(() => _subIdx =
+                      (_subIdx + 1).clamp(0, p.subtitles.length - 1)),
+                  child: const Icon(Icons.chevron_right,
+                      color: Colors.white70, size: 22),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () => _playVoice(sub),
+                  child: const Icon(Icons.play_circle_fill_rounded,
+                      color: _orange, size: 26),
+                ),
+              ],
             ],
           ),
+          if (_aiStatus.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_aiStatus,
+                  style: const TextStyle(color: _orange, fontSize: 11)),
+            ),
           const SizedBox(height: 8),
           if (sub == null)
             const Padding(
@@ -301,7 +334,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: TextFormField(
-                key: ValueKey(sub.index),
+                key: ValueKey('${_subIdx}_${p.subtitles.length}_${sub.audioPath ?? ""}'),
                 initialValue: sub.text,
                 maxLines: 2,
                 style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -386,7 +419,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
           final active = _selectedTool == i;
           return GestureDetector(
             onTap: () => _onToolTap(i),
-            behavior: HitTestBehavior.opaque,
             child: Container(
               width: 70,
               margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -413,7 +445,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 
   void _onToolTap(int i) {
-    if (_aiBusy || _rendering) return; // block taps while busy
     setState(() => _selectedTool = i);
     switch (i) {
       case 2:
@@ -468,7 +499,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                   flex: flex,
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedScene = idx),
-                    behavior: HitTestBehavior.opaque,
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 2),
                       decoration: BoxDecoration(
@@ -612,71 +642,110 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
     });
   }
 
+  void _snack(String m, {int sec = 5}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(m), duration: Duration(seconds: sec)),
+    );
+  }
+
+  Future<void> _playVoice(Subtitle sub) async {
+    final path = sub.audioPath;
+    if (path == null || path.isEmpty || !File(path).existsSync()) {
+      _snack('No voice yet — tap Audio (🎵) to generate voices');
+      return;
+    }
+    await _player.stop();
+    await _player.play(DeviceFileSource(path));
+  }
+
   Future<void> _generateAI() async {
     if (_aiBusy) return;
     final state = context.read<AppState>();
     if (state.geminiKey == null || state.geminiKey!.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Set Gemini API key in Settings first')),
-      );
+      _snack('Set Gemini API key in Settings first');
       return;
     }
 
-    setState(() => _aiBusy = true);
-    String voiceError = '';
+    setState(() {
+      _aiBusy = true;
+      _aiStatus = 'Extracting audio from video…';
+    });
     try {
       final svc = GeminiService(key: state.geminiKey);
-      final subs = await svc.generateRecap(title: p.movieTitle);
-      if (!mounted) return;
+      final tmp = await getTemporaryDirectory();
+      final dir = Directory('${tmp.path}/ai_audio');
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
 
-      if (subs.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('❌ No subtitles generated')),
-        );
-        return;
+      // 1) Listen to the REAL video audio and translate it, 10-minute slices
+      const segSec = 600.0;
+      final total = p.totalDuration;
+      final all = <Subtitle>[];
+      for (double off = 0; off < total; off += segSec) {
+        final len = math.min(segSec, total - off);
+        final out = '${dir.path}/seg_${off.toInt()}.mp3';
+        setState(() => _aiStatus =
+            'Translating audio ${_fmtTime(off)} – ${_fmtTime(off + len)} …');
+        final ok = await FfmpegService.extractAudio(p.sourcePath, off, len, out);
+        if (!ok || !File(out).existsSync()) {
+          throw 'Could not extract audio (does the video have a sound track?)';
+        }
+        all.addAll(await svc.translateAudioToBurmese(
+          audioPath: out,
+          offset: Duration(milliseconds: (off * 1000).round()),
+          sourceLang: widget.sourceLang,
+        ));
       }
 
-      setState(() => p.subtitles = subs);
+      // 2) Nothing spoken -> fall back to a title-based recap
+      List<Subtitle> subs = all;
+      if (subs.isEmpty) {
+        _snack('No speech found in the video — writing a recap from the title');
+        subs = await svc.generateRecap(title: p.movieTitle);
+      }
+      if (!mounted) return;
+      if (subs.isEmpty) {
+        _snack('❌ No subtitles generated');
+        return;
+      }
+      for (var i = 0; i < subs.length; i++) {
+        subs[i].index = i + 1;
+      }
+      setState(() {
+        p.subtitles = subs;
+        _subIdx = 0;
+      });
 
+      // 3) Burmese voice for every subtitle
       int voiceCount = 0;
-      for (final sub in subs) {
+      String voiceError = '';
+      for (var i = 0; i < subs.length; i++) {
+        setState(() => _aiStatus = 'Generating voice ${i + 1}/${subs.length} …');
         final path = await VoiceService.synthesizeCached(
-          sub.text,
+          subs[i].text,
           p.speakerId,
           geminiKey: state.geminiKey,
         );
-        sub.audioPath = path;
+        subs[i].audioPath = path;
         if (path.isNotEmpty) {
           voiceCount++;
         } else {
           voiceError = VoiceService.lastError;
         }
       }
-
-      if (mounted) {
-        setState(() {});
-        final msg = voiceCount == 0
-            ? '⚠️ ${subs.length} subtitles · Voice failed: $voiceError'
-            : '✅ ${subs.length} subtitles · $voiceCount voices ready';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
+      _snack(voiceCount == 0
+          ? '⚠️ ${subs.length} subtitles · Voice failed: $voiceError'
+          : '✅ ${subs.length} subtitles · $voiceCount voices ready');
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ AI error: $e'),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
+      _snack('❌ AI error: $e');
     } finally {
-      if (mounted) setState(() => _aiBusy = false);
+      if (mounted) {
+        setState(() {
+          _aiBusy = false;
+          _aiStatus = '';
+        });
+      }
     }
   }
 
@@ -777,19 +846,43 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         final chunkVideo = '${chunkDir.path}/chunk.mp4';
         await FfmpegService.concatVideo(listFile, chunkVideo);
 
-        final chunkSubs = p.subtitles
+        // Subtitles that start inside this chunk, re-timed to chunk start
+        final chunkSubs = p.subtitles.where((s) {
+          final t = s.start.inMilliseconds / 1000.0;
+          return t >= startSec && t < endSec;
+        }).toList();
+        final shifted = chunkSubs
+            .map((s) => Subtitle(
+                  index: s.index,
+                  start: s.start - Duration(seconds: startSec.toInt()),
+                  end: s.end - Duration(seconds: startSec.toInt()),
+                  text: s.text,
+                  audioPath: s.audioPath,
+                ))
+            .toList();
+        final voiced = shifted
             .where((s) => s.audioPath != null && s.audioPath!.isNotEmpty)
             .toList();
+
+        // Put every Burmese voice clip at its subtitle start time
         String mixed = chunkVideo;
-        if (chunkSubs.isNotEmpty) {
-          final audioList = '${chunkDir.path}/audio.txt';
-          await File(audioList).writeAsString(
-            chunkSubs.map((a) => "file '${a.audioPath}'").join('\n'),
-          );
-          final audioConcat = '${chunkDir.path}/audio.mp3';
-          await FfmpegService.concatAudio(audioList, audioConcat);
+        if (voiced.isNotEmpty) {
+          // A voice that runs longer than its slot pushes the next one back
+          final clips = <MapEntry<String, int>>[];
+          int nextFree = 0;
+          for (final s in voiced) {
+            final at = math.max(s.start.inMilliseconds, nextFree);
+            clips.add(MapEntry(s.audioPath!, at));
+            nextFree = at + await VoiceService.wavDurationMs(s.audioPath!) + 150;
+          }
           mixed = '${chunkDir.path}/mixed.mp4';
-          await FfmpegService.muxAudioVideo(chunkVideo, audioConcat, mixed);
+          var ok = await FfmpegService.mixVoiceover(chunkVideo, clips, mixed);
+          if (!ok) {
+            // video without an original sound track
+            ok = await FfmpegService.mixVoiceover(chunkVideo, clips, mixed,
+                keepOriginal: false);
+          }
+          if (!ok) throw 'Voice mixing failed';
         }
 
         String watermarked = mixed;
@@ -799,13 +892,15 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         }
 
         String withSubs = watermarked;
-        if (chunkSubs.isNotEmpty) {
+        if (shifted.isNotEmpty) {
           final srt = '${chunkDir.path}/subs.srt';
           await File(srt).writeAsString(
-            chunkSubs.map((s) => s.toSrt()).join('\n'),
+            shifted.map((s) => s.toSrt()).join('\n'),
           );
           withSubs = '${chunkDir.path}/with_subs.mp4';
-          await FfmpegService.drawSubtitles(watermarked, srt, withSubs);
+          final ok = await FfmpegService.drawSubtitles(watermarked, srt, withSubs,
+              fontsDir: await _fontsDir());
+          if (!ok) throw 'Burning subtitles failed';
         }
 
         chunkOutputs.add(withSubs);
@@ -843,6 +938,20 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
           SnackBar(content: Text('❌ Render failed: $e')),
         );
       }
+    }
+  }
+
+  Future<String> _fontsDir() async {
+    try {
+      final data = await rootBundle.load('assets/fonts/NotoSansMyanmar-Regular.ttf');
+      final tmp = await getTemporaryDirectory();
+      final dir = Directory('${tmp.path}/fonts');
+      await dir.create(recursive: true);
+      await File('${dir.path}/NotoSansMyanmar-Regular.ttf').writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      return dir.path;
+    } catch (_) {
+      return '/system/fonts';
     }
   }
 
