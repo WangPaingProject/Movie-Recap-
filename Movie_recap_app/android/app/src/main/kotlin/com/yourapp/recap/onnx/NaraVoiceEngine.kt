@@ -41,7 +41,7 @@ class NaraVoiceEngine(private val ctx: Context) {
         ensureTts()
         if (!ready) return ""
 
-        // Prefer Burmese locale; fallback to US if not available
+        // Burmese locale preference
         val burmese = Locale("my", "MM")
         val chosen = try {
             val avail = tts?.isLanguageAvailable(burmese) ?: TextToSpeech.LANG_NOT_SUPPORTED
@@ -53,12 +53,12 @@ class NaraVoiceEngine(private val ctx: Context) {
             tts?.language = chosen
         } catch (_: Exception) {}
 
-        // Speaker shaping: pitch / rate
+        // Speaker shaping
         val pitch = when (speakerId) {
             0 -> 0.85f   // Male
             1 -> 1.20f   // Female
-            2 -> 0.70f   // Cinematic (deep)
-            3 -> 1.30f   // Energetic (high)
+            2 -> 0.70f   // Cinematic
+            3 -> 1.30f   // Energetic
             else -> 1.0f
         }
         val rate = when (speakerId) {
