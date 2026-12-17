@@ -1,12 +1,8 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'recap_editor_page.dart';
 import '../../data/models/recap_project.dart';
 import '../../data/models/scene.dart';
-import '../../data/services/app_state.dart';
-import '../../data/services/gemini_service.dart';
-import '../../data/services/voice_service.dart';
-import 'recap_editor_page.dart';
 
 class RecapWizardPage extends StatefulWidget {
   const RecapWizardPage({super.key});
@@ -24,6 +20,14 @@ class _RecapWizardPageState extends State<RecapWizardPage> {
   int _speakerId = 0;
   bool _autoAI = true;
   final _titleCtrl = TextEditingController();
+
+  // Myanmar speakers (4 types)
+  static const _speakers = [
+    ('Narrator Male\n(မြန်မာ)', Icons.record_voice_over_rounded),
+    ('Narrator Female\n(မြန်မာ)', Icons.mic_rounded),
+    ('Cinematic\n(မြန်မာ)', Icons.movie_filter_rounded),
+    ('Energetic\n(မြန်မာ)', Icons.bolt_rounded),
+  ];
 
   @override
   void dispose() {
@@ -178,7 +182,7 @@ class _RecapWizardPageState extends State<RecapWizardPage> {
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
-                          side: BorderSide(color: Colors.white24),
+                          side: const BorderSide(color: Colors.white24),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -435,10 +439,10 @@ class _AiStep extends StatelessWidget {
   });
 
   static const _speakers = [
-    ('Narrator Male', Icons.record_voice_over_rounded),
-    ('Narrator Female', Icons.mic_rounded),
-    ('Cinematic', Icons.movie_filter_rounded),
-    ('Energetic', Icons.bolt_rounded),
+    ('Narrator Male\n(မြန်မာ)', Icons.record_voice_over_rounded),
+    ('Narrator Female\n(မြန်မာ)', Icons.mic_rounded),
+    ('Cinematic\n(မြန်မာ)', Icons.movie_filter_rounded),
+    ('Energetic\n(မြန်မာ)', Icons.bolt_rounded),
   ];
 
   @override
@@ -461,7 +465,7 @@ class _AiStep extends StatelessWidget {
             itemCount: _speakers.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              childAspectRatio: 2.2,
+              childAspectRatio: 1.9,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
             ),
@@ -496,6 +500,7 @@ class _AiStep extends StatelessWidget {
                         child: Text(
                           s.$1,
                           overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
                           style: TextStyle(
                             color: sel ? Colors.white : Colors.white70,
                             fontSize: 12,
@@ -568,12 +573,12 @@ class _SubtitleStep extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.white24),
             ),
-            child: Row(
+            child: const Row(
               children: [
-                const Icon(Icons.subtitles_rounded,
+                Icon(Icons.subtitles_rounded,
                     color: Color(0xFF3B82F6)),
-                const SizedBox(width: 12),
-                const Expanded(
+                SizedBox(width: 12),
+                Expanded(
                   child: Text(
                     'Subtitles will be auto-generated after you create the project.\nYou can edit them anytime in the editor.',
                     style: TextStyle(color: Colors.white70, fontSize: 13),
