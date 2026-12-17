@@ -81,6 +81,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         });
       }
     });
+    // Auto AI disabled — user taps ✨ AI Script manually
   }
 
   @override
@@ -385,6 +386,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
           final active = _selectedTool == i;
           return GestureDetector(
             onTap: () => _onToolTap(i),
+            behavior: HitTestBehavior.opaque,
             child: Container(
               width: 70,
               margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -411,6 +413,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 
   void _onToolTap(int i) {
+    if (_aiBusy || _rendering) return; // block taps while busy
     setState(() => _selectedTool = i);
     switch (i) {
       case 2:
@@ -465,6 +468,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                   flex: flex,
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedScene = idx),
+                    behavior: HitTestBehavior.opaque,
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 2),
                       decoration: BoxDecoration(
