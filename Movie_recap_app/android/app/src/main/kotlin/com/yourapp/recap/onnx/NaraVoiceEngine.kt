@@ -45,10 +45,12 @@ class NaraVoiceEngine(private val ctx: Context) {
         val burmese = Locale("my", "MM")
         val chosen = try {
             val avail = tts?.isLanguageAvailable(burmese) ?: TextToSpeech.LANG_NOT_SUPPORTED
-            if (avail >= TextToSpeech.LANG_AVAILABLE) burmese else Locale.US
+            if (avail >= TextToSpeech.LANG_AVAILABLE) burmese else null
         } catch (_: Exception) {
-            Locale.US
+            null
         }
+        // No Burmese voice installed: return empty instead of reading Burmese with an English voice
+        if (chosen == null) return ""
         try {
             tts?.language = chosen
         } catch (_: Exception) {}
