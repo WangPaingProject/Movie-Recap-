@@ -250,7 +250,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 
   void _togglePlay() {
-    // Playhead increment demo (real video player handles play/pause)
     setState(() {
       _playhead = (_playhead + 1).clamp(0.0, p.totalDuration);
     });
@@ -352,6 +351,20 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
                     style: const TextStyle(
                         color: Colors.white54, fontSize: 11),
                   ),
+                  const Spacer(),
+                  if (sub.audioPath != null && sub.audioPath!.isNotEmpty)
+                    const Row(
+                      children: [
+                        Icon(Icons.volume_up_rounded,
+                            size: 14, color: _orange),
+                        SizedBox(width: 3),
+                        Text(
+                          'Voice ready',
+                          style: TextStyle(
+                              color: _orange, fontSize: 10),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -446,7 +459,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       ),
       child: Column(
         children: [
-          // Time markers
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(6, (i) {
@@ -460,7 +472,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
             }),
           ),
           const SizedBox(height: 8),
-          // Scene track
           SizedBox(
             height: 40,
             child: Row(
@@ -501,7 +512,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
             ),
           ),
           const SizedBox(height: 6),
-          // Subtitle track
           SizedBox(
             height: 18,
             child: Row(
@@ -520,7 +530,6 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
             ),
           ),
           const SizedBox(height: 8),
-          // Playhead slider
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
@@ -653,15 +662,37 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
       return;
     }
     setState(() => _aiBusy = true);
+    String voiceError = '';
     try {
       final svc = GeminiService(key: state.geminiKey);
       final subs = await svc.generateRecap(title: p.movieTitle);
       if (!mounted) return;
       setState(() => p.subtitles = subs);
-      await _generateVoices();
+
+      int voiceCount = 0;
+      for (final sub in subs) {
+        final path = await VoiceService.synthesizeCached(
+          sub.text,
+          p.speakerId,
+          geminiKey: state.geminiKey,
+        );
+        sub.audioPath = path;
+        if (path.isNotEmpty) {
+          voiceCount++;
+        } else {
+          voiceError = VoiceService.lastError;
+        }
+      }
       if (mounted) {
+        setState(() {});
+        final msg = voiceCount == 0
+            ? '⚠️ ${subs.length} subtitles · Voice failed: $voiceError'
+            : '✅ ${subs.length} subtitles · $voiceCount voices ready';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('✅ ${subs.length} subtitles ready')),
+          SnackBar(
+            content: Text(msg),
+            duration: const Duration(seconds: 4),
+          ),
         );
       }
     } catch (e) {
@@ -678,6 +709,8 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   Future<void> _generateVoices() async {
     final state = context.read<AppState>();
     if (state.geminiKey == null || state.geminiKey!.isEmpty) return;
+    String lastErr = '';
+    int done = 0;
     for (final sub in p.subtitles) {
       if (sub.audioPath != null && sub.audioPath!.isNotEmpty) continue;
       final path = await VoiceService.synthesizeCached(
@@ -686,8 +719,24 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
         geminiKey: state.geminiKey,
       );
       sub.audioPath = path;
+      if (path.isNotEmpty) {
+        done++;
+      } else {
+        lastErr = VoiceService.lastError;
+      }
     }
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {});
+      if (done > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('🔊 $done voices generated')),
+        );
+      } else if (lastErr.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('⚠️ Voice failed: $lastErr')),
+        );
+      }
+    }
   }
 
   Future<void> _render() async {
@@ -818,7 +867,7 @@ class _RecapEditorPageState extends State<RecapEditorPage> {
   }
 
   void _onPreviewTap(TapDownDetails d) {
-    // Tap preview → toggle subtitle editing
+    // Tap preview → toggle subtitle editing (already handled in widget)
   }
 
   void _save() {
