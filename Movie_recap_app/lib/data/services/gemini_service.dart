@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../models/subtitle.dart';
 import 'srt_isolate.dart';
@@ -40,6 +41,36 @@ Example format:
         .trim();
     if (t.length > 80) t = t.substring(0, 80);
     return t.isEmpty ? 'a short drama' : t;
+  }
+
+  /// Listens to a real audio clip, transcribes it and translates it to Burmese.
+  /// Returned timestamps are shifted by [offset] so clips can be merged.
+  Future<List<Subtitle>> translateAudioToBurmese({
+    required String audioPath,
+    required Duration offset,
+    String sourceLang = 'English',
+  }) async {
+    final bytes = await File(audioPath).readAsBytes();
+    final m = GenerativeModel(model: 'gemini-3.5-flash-lite', apiKey: key!);
+    final prompt =
+        'Listen to this audio. The spoken language is $sourceLang (auto-detect if wrong).\n'
+        'Transcribe what is said and TRANSLATE it into natural spoken BURMESE (Myanmar).\n'
+        'Output ONLY valid SRT. No explanations, no markdown, no code fences.\n'
+        'Rules:\n'
+        '- Timestamps (HH:MM:SS,mmm) are relative to the start of THIS clip and must match when the words are really spoken.\n'
+        '- Each cue 2-10 seconds, one or two short Burmese sentences.\n'
+        '- Ignore music, noise and sound tags like [music]. Keep character names as-is.\n'
+        '- If there is no speech at all, output nothing.';
+    final r = await m.generateContent([
+      Content.multi([DataPart('audio/mpeg', bytes), TextPart(prompt)])
+    ]);
+    var srt = (r.text ?? '').replaceAll(RegExp(r'```[a-z]*'), '').trim();
+    final subs = await SrtIsolate.parse(srt);
+    for (final s in subs) {
+      s.start += offset;
+      s.end += offset;
+    }
+    return subs;
   }
 
   Future<bool> ping() async {
